@@ -4,8 +4,8 @@
 // Same accessible-field, single-status-value discipline as PostEditor.
 
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { saveToken, saveUser } from "../lib/auth";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../lib/auth-context";
 
 const STATES = {
   IDLE: "idle",
@@ -20,6 +20,7 @@ export function LoginForm() {
   const [errorMessage, setErrorMessage] =
     useState(null);
 
+  const { signIn } = useAuth();
   const navigate = useNavigate();
 
   async function handleLogin() {
@@ -50,13 +51,9 @@ export function LoginForm() {
         return;
       }
 
-      const {
-        accessToken,
-        user
-      } = await response.json();
-
-      saveToken(accessToken);
-      saveUser(user);
+      // Workshop 22: signIn updates the shared auth state (so the
+      // NavBar changes at once) and mirrors it to localStorage.
+      signIn(await response.json());
 
       navigate("/");
     } catch {
@@ -148,6 +145,16 @@ export function LoginForm() {
             : "Log In"}
         </button>
       </form>
+
+      <p className="mt-4 text-sm text-gray-600">
+        No account yet?{" "}
+        <Link
+          to="/register"
+          className="text-indigo-600 underline"
+        >
+          Register
+        </Link>
+      </p>
     </div>
   );
 }

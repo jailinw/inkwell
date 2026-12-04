@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getToken, getUser } from "../lib/auth";
+import { getToken } from "../lib/auth";
+import { useAuth } from "../lib/auth-context";
 
 const STATES = {
   IDLE: "idle",
@@ -23,6 +24,7 @@ export function PostEditor() {
   const [errorMessage, setErrorMessage] =
     useState(null);
 
+  const { signOut } = useAuth();
   const navigate = useNavigate();
 
   async function handlePublish() {
@@ -43,13 +45,23 @@ export function PostEditor() {
               `Bearer ${getToken()}`
           },
 
+          // No authorId: since Lecture 15 the server takes the author
+          // from the verified token (requireAuth), never the request body.
           body: JSON.stringify({
             title,
-            body,
-            authorId: getUser()?.id
+            body
           })
         }
       );
+
+      if (response.status === 401) {
+        // Workshop 22: the 15-minute access token has expired (or is
+        // invalid). Sign out so the NavBar is honest, and ask the user
+        // to log in again.
+        signOut();
+        navigate("/login");
+        return;
+      }
 
       if (!response.ok) {
         const { error } =

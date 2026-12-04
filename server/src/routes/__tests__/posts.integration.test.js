@@ -28,6 +28,13 @@ test(
 
     const { user, accessToken } = registerRes.body;
 
+    // Workshop 22: the response carries only public fields.
+    expect(user).toEqual({
+      id: expect.any(String),
+      displayName: "Alice"
+    });
+
+    // No authorId: the server takes the author from the verified token.
     const publishRes = await request(app)
       .post("/api/posts")
       .set(
@@ -35,7 +42,6 @@ test(
         `Bearer ${accessToken}`
       )
       .send({
-        authorId: user.id,
         title: "Hello, Inkwell",
         body: "My first real post."
       });
@@ -109,11 +115,13 @@ test(
       loginRes.body.refreshToken
     ).toBeDefined();
 
+    // Workshop 22: login returns the public user, never email or passwordHash.
     expect(
-      loginRes.body.user.email
-    ).toBe(
-      "login-test@example.com"
-    );
+      loginRes.body.user
+    ).toEqual({
+      id: registerRes.body.user.id,
+      displayName: "Login Test"
+    });
   }
 );
 

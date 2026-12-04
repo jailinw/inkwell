@@ -13,6 +13,9 @@ import {
 
 import { TokenService } from "./token.service.js";
 import { logger } from "../lib/logger.js";
+// Workshop 22: use the shared DTO (an allowlist of id and displayName)
+// instead of a local copy that also returned the user's email address.
+import { toPublicUser } from "../dto/user.dto.js";
 
 class EmailAlreadyRegisteredError extends Error {}
 class WeakPasswordError extends Error {}
@@ -20,14 +23,6 @@ class InvalidCredentialsError extends Error {}
 
 const BCRYPT_COST_FACTOR = 10;
 const MIN_PASSWORD_LENGTH = 8;
-
-function toPublicUser(user) {
-  return {
-    id: user.id,
-    email: user.email,
-    displayName: user.displayName
-  };
-}
 
 export const AuthService = {
   async register({ email, displayName, password }) {

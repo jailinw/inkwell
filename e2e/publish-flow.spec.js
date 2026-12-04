@@ -5,10 +5,13 @@
 // journey is run once per viewport, not just once at an arbitrary
 // default size.
 //
-// Registration has no client-side UI anywhere in Inkwell (only Section
-// 6.1a's LoginForm exists) -- every account so far has been created via
-// curl. This test creates its account the same way, via a direct API
-// call, then drives the real UI for the login/publish journey.
+// Workshop 22: the whole journey now goes through the real UI —
+// register, publish, see the post with its author in the feed, log out,
+// and log back in. Each viewport makes two auth requests (register,
+// login), so two viewports make four: under the server's auth rate
+// limit per IP per 10 minutes (Lecture 15), with room for a CI retry.
+// The tablet viewport was dropped: at 768px it uses the same md: layout
+// as desktop, and a third run would put the suite at the limit.
 
 import {
   test,
@@ -20,13 +23,6 @@ const viewports = [
   {
     name: "mobile",
     viewport: devices["iPhone 13"].viewport
-  },
-  {
-    name: "tablet",
-    viewport: {
-      width: 768,
-      height: 1024
-    }
   },
   {
     name: "desktop",
@@ -46,34 +42,130 @@ for (const viewport of viewports) {
       });
 
       test(
-        "a registered user can log in and publish a post",
-        async ({ page, request }) => {
+        "a new user can register, publish, log out and log back in",
+        async ({ page }) => {
+          // A per-run suffix keeps repeated runs against the same
+          // database from colliding on the email or the post title.
           const runId = Date.now();
 
           const email =
             `e2e-${viewport.name}-${runId}@example.com`;
 
+          const displayName =
+            `E2E ${viewport.name} ${runId}`;
+
           const title =
             `Hello from ${viewport.name} (${runId})`;
 
-          const registerRes = await request.post(
-            "http://localhost:4000/api/auth/register",
-            {
-              data: {
-                email,
-                displayName: "E2E Tester",
-                password: "correcthorse"
-              }
-            }
-          );
-
-          expect(
-            registerRes.ok()
-          ).toBe(true);
-
+          // Register through the UI: this also signs the user in.
           await page.goto(
-            "http://localhost:5173/login"
+            "http://localhost:5173/register"
           );
+
+          await page
+            .getByLabel("Display name")
+            .fill(displayName);
+
+          await page
+            .getByLabel("Email")
+            .fill(email);
+
+          await page
+            .getByLabel("Password")
+            .fill("correcthorse");
+
+          await page
+            .getByRole("button", {
+              name: "Register"
+            })
+            .click();
+
+          await expect(
+            page
+          ).toHaveURL(
+            "http://localhost:5173/"
+          );
+
+          await expect(
+            page.getByText(
+              `Signed in as ${displayName}`
+            )
+          ).toBeVisible();
+
+          // Publish a post.
+          await page
+            .getByRole("link", {
+              name: "Write",
+              exact: true
+            })
+            .click();
+
+          await page
+            .getByLabel("Title")
+            .fill(title);
+
+          await page
+            .getByLabel("Body")
+            .fill(
+              "Published end to end."
+            );
+
+          await page
+            .getByRole("button", {
+              name: "Publish"
+            })
+            .click();
+
+          // Assert the navigation first, so a failed publish cannot
+          // pass by matching the title still sitting in the form.
+          await expect(
+            page
+          ).toHaveURL(
+            "http://localhost:5173/"
+          );
+
+          const post = page
+            .getByRole("listitem")
+            .filter({ hasText: title });
+
+          await expect(
+            post.getByRole("heading", {
+              name: title
+            })
+          ).toBeVisible();
+
+          await expect(
+            post.getByText(
+              `By ${displayName}`
+            )
+          ).toBeVisible();
+
+          // Log out: the signed-in links disappear.
+          await page
+            .getByRole("button", {
+              name: "Log out"
+            })
+            .click();
+
+          await expect(
+            page.getByRole("link", {
+              name: "Log in"
+            })
+          ).toBeVisible();
+
+          await expect(
+            page.getByRole("link", {
+              name: "Write",
+              exact: true
+            })
+          ).toHaveCount(0);
+
+          // Log back in with the same account.
+          await page
+            .getByRole("link", {
+              name: "Log in"
+            })
+            .click();
 
           await page
             .getByLabel("Email")
@@ -95,41 +187,9 @@ for (const viewport of viewports) {
             "http://localhost:5173/"
           );
 
-          await page
-            .getByRole("link", {
-              name: "Write", 
-              exact: true
-            })
-            .click();
-
-          await page
-            .getByLabel("Title")
-            .fill(title);
-
-          await page
-            .getByLabel("Body")
-            .fill(
-              "Published end to end."
-            );
-
-          await page
-            .getByRole("button", {
-              name: "Publish"
-            })
-            .click();
-
           await expect(
-            page
-          ).toHaveURL(
-            "http://localhost:5173/"
-          );
-
-          await expect(
-            page.getByRole(
-              "heading",
-              {
-                name: title
-              }
+            page.getByText(
+              `Signed in as ${displayName}`
             )
           ).toBeVisible();
         }

@@ -12,12 +12,24 @@ export function Feed() {
   const [posts, setPosts] =
     useState(null);
 
+  const [failed, setFailed] =
+    useState(false);
+
   useEffect(() => {
+    // Workshop 22: a failed request used to leave the feed stuck on
+    // "Loading posts…" (or crash, when the error body had no `posts`).
     fetch("/api/posts?page=1")
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        return res.json();
+      })
       .then((data) =>
         setPosts(data.posts)
-      );
+      )
+      .catch(() => setFailed(true));
   }, []);
 
   return (
@@ -26,7 +38,16 @@ export function Feed() {
         Feed
       </h1>
 
-      {posts === null && (
+      {failed && (
+        <p
+          role="alert"
+          className="text-red-600"
+        >
+          Could not load posts. Please try again later.
+        </p>
+      )}
+
+      {!failed && posts === null && (
         <p className="text-gray-500">
           Loading posts…
         </p>
