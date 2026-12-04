@@ -31,10 +31,26 @@ jest.unstable_mockModule(
   })
 );
 
+// Workshop 22: login logs failed attempts. A stub keeps test output
+// quiet and lets the tests check the log call without a real pino logger.
+const mockLogger = {
+  warn: jest.fn()
+};
+
+jest.unstable_mockModule(
+  "../../lib/logger.js",
+  () => ({
+    logger: mockLogger
+  })
+);
+
+const { default: bcrypt } = await import("bcrypt");
+
 const {
   AuthService,
   EmailAlreadyRegisteredError,
   WeakPasswordError,
+  InvalidCredentialsError,
   ValidationError
 } = await import("../auth.service.js");
 
@@ -135,5 +151,74 @@ describe("AuthService.register", () => {
     ).rejects.toBeInstanceOf(
       EmailAlreadyRegisteredError
     );
+  });
+});
+
+describe("AuthService responses (Workshop 22)", () => {
+  test("register returns only public user fields, never passwordHash or email", async () => {
+    mockUserRepository.findByEmail.mockResolvedValue(null);
+
+    mockUserRepository.create.mockResolvedValue({
+      id: "u1",
+      email: "a@x.com",
+      displayName: "Alice",
+      passwordHash: "$2b$10$secret"
+    });
+
+    const { user } = await AuthService.register({
+      email: "a@x.com",
+      displayName: "Alice",
+      password: "correcthorse"
+    });
+
+    expect(user).toEqual({
+      id: "u1",
+      displayName: "Alice"
+    });
+  });
+});
+
+describe("AuthService.login", () => {
+  test("rejects a wrong password with InvalidCredentialsError, not a crash", async () => {
+    mockUserRepository.findByEmail.mockResolvedValue({
+      id: "u1",
+      email: "a@x.com",
+      displayName: "Alice",
+      passwordHash: await bcrypt.hash("correcthorse", 4)
+    });
+
+    await expect(
+      AuthService.login({
+        email: "a@x.com",
+        password: "wrong-password"
+      })
+    ).rejects.toBeInstanceOf(
+      InvalidCredentialsError
+    );
+
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      { event: "auth.login.failed", email: "a@x.com" },
+      "Failed login attempt"
+    );
+  });
+
+  test("returns tokens and only public user fields for the right password", async () => {
+    mockUserRepository.findByEmail.mockResolvedValue({
+      id: "u1",
+      email: "a@x.com",
+      displayName: "Alice",
+      passwordHash: await bcrypt.hash("correcthorse", 4)
+    });
+
+    const result = await AuthService.login({
+      email: "a@x.com",
+      password: "correcthorse"
+    });
+
+    expect(result.user).toEqual({
+      id: "u1",
+      displayName: "Alice"
+    });
+    expect(result.accessToken).toBe("fake-access");
   });
 });
